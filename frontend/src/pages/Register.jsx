@@ -1,11 +1,18 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { api } from "../services/api";
+import { useAuth } from "../hooks/useAuth";
 
 const Register = () => {
   const navigate = useNavigate();
+  const { user, loading } = useAuth();
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  if (!loading && user) {
+    return <Navigate to="/dashboard" replace />;
+  }
 
   const passwordChecks = [
     {
@@ -40,13 +47,25 @@ const Register = () => {
     event.preventDefault();
     setError("");
 
+    const formData = new FormData(event.target);
+    const data = Object.fromEntries(formData);
+
+    if (String(data.name || "").trim().length < 2) {
+      setError("Name must be at least 2 characters.");
+      return;
+    }
+
+    if (!/^\d{10}$/.test(String(data.phone || "").trim())) {
+      setError("Phone number must be 10 digits.");
+      return;
+    }
+
     if (!isPasswordValid) {
       setError("Please meet all password requirements.");
       return;
     }
 
-    const formData = new FormData(event.target);
-    const data = Object.fromEntries(formData);
+    setSubmitting(true);
 
     try {
       await api("/auth/register", {
@@ -55,8 +74,10 @@ const Register = () => {
       });
 
       navigate("/login");
-    } catch (error) {
-      setError(error.message || "Registration failed. Please try again.");
+    } catch (err) {
+      setError(err.message || "Registration failed. Please try again.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -90,24 +111,33 @@ const Register = () => {
           >
             <div className="space-y-5">
               <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700">
+                <label
+                  htmlFor="register-name"
+                  className="mb-2 block text-sm font-medium text-slate-700"
+                >
                   Full name
                 </label>
 
                 <input
+                  id="register-name"
                   name="name"
                   placeholder="Your full name"
                   required
+                  minLength={2}
                   className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-[#b4232c] focus:ring-2 focus:ring-red-100"
                 />
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700">
+                <label
+                  htmlFor="register-email"
+                  className="mb-2 block text-sm font-medium text-slate-700"
+                >
                   Email
                 </label>
 
                 <input
+                  id="register-email"
                   name="email"
                   type="email"
                   placeholder="you@example.com"
@@ -117,25 +147,39 @@ const Register = () => {
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700">
+                <label
+                  htmlFor="register-phone"
+                  className="mb-2 block text-sm font-medium text-slate-700"
+                >
                   Phone
                 </label>
 
                 <input
+                  id="register-phone"
                   name="phone"
                   type="tel"
-                  placeholder="Your phone number"
+                  inputMode="numeric"
+                  pattern="\d{10}"
+                  maxLength={10}
+                  placeholder="10-digit mobile number"
                   required
                   className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-[#b4232c] focus:ring-2 focus:ring-red-100"
                 />
+                <p className="mt-1 text-xs text-slate-400">
+                  Enter 10 digits without spaces or country code.
+                </p>
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700">
+                <label
+                  htmlFor="register-password"
+                  className="mb-2 block text-sm font-medium text-slate-700"
+                >
                   Password
                 </label>
 
                 <input
+                  id="register-password"
                   name="password"
                   type="password"
                   value={password}
@@ -173,19 +217,20 @@ const Register = () => {
 
             <button
               type="submit"
-              className="mt-6 w-full rounded-xl bg-[#b4232c] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#991b1b]"
+              disabled={submitting}
+              className="mt-6 w-full rounded-xl bg-[#b4232c] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#991b1b] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Create Account
+              {submitting ? "Creating Account..." : "Create Account"}
             </button>
 
             <p className="mt-6 text-center text-sm text-slate-500">
               Already have an account?{" "}
-              <a
-                href="/login"
+              <Link
+                to="/login"
                 className="font-medium text-[#b4232c] hover:text-[#991b1b]"
               >
                 Sign in
-              </a>
+              </Link>
             </p>
           </form>
         </section>

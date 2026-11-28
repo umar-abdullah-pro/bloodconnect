@@ -2,10 +2,10 @@ const Donation = require("../models/Donation");
 
 const createDonation = async (req, res) => {
   try {
-    const { donationDate, bloodBank } = req.body;
+    const { donationDate, bloodBank } = req.body || {};
 
     // 1. Check required field
-    if (!donationDate) {
+    if (typeof donationDate !== "string" || !donationDate.trim()) {
       return res.status(400).json({
         success: false,
         message: "Donation date is required",
@@ -30,16 +30,33 @@ const createDonation = async (req, res) => {
       });
     }
 
-    // 4. Create donation
-    await Donation.create({
+    // 4. Validate optional bloodBank
+    if (bloodBank !== undefined && typeof bloodBank !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Blood bank name must be a string",
+      });
+    }
+
+    const normalizedBloodBank = bloodBank?.trim();
+    if (normalizedBloodBank && normalizedBloodBank.length > 120) {
+      return res.status(400).json({
+        success: false,
+        message: "Blood bank name cannot exceed 120 characters",
+      });
+    }
+
+    // 5. Create donation
+    const donation = await Donation.create({
       donorId: req.user._id,
       donationDate: date,
-      bloodBank: bloodBank?.trim(),
+      bloodBank: normalizedBloodBank || undefined,
     });
 
     return res.status(201).json({
       success: true,
       message: "Donation record created successfully",
+      donation,
     });
   } catch (error) {
     console.error("Create donation error:", error);

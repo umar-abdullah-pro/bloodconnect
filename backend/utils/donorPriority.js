@@ -1,3 +1,20 @@
+const MIN_DONATION_INTERVAL_DAYS = 56;
+const MS_PER_DAY = 1000 * 60 * 60 * 24;
+
+const getDaysSinceDonation = (latestDonationDate) => {
+  if (!latestDonationDate) return null;
+  return (Date.now() - new Date(latestDonationDate).getTime()) / MS_PER_DAY;
+};
+
+const isDonorEligibleByDonationDate = (
+  latestDonationDate,
+  minIntervalDays = MIN_DONATION_INTERVAL_DAYS,
+) => {
+  const daysSinceDonation = getDaysSinceDonation(latestDonationDate);
+  if (daysSinceDonation === null) return true;
+  return daysSinceDonation >= minIntervalDays;
+};
+
 const calculateDonorPriority = ({ distanceInKm, latestDonationDate }) => {
   let score = 0;
 
@@ -11,23 +28,22 @@ const calculateDonorPriority = ({ distanceInKm, latestDonationDate }) => {
   }
 
   // Donation history priority
-  if (!latestDonationDate) {
+  const daysSinceDonation = getDaysSinceDonation(latestDonationDate);
+  if (daysSinceDonation === null) {
     score += 20;
-  } else {
-    const daysSinceDonation =
-      (Date.now() - new Date(latestDonationDate).getTime()) /
-      (1000 * 60 * 60 * 24);
-
-    if (daysSinceDonation >= 120) {
-      score += 30;
-    } else if (daysSinceDonation >= 90) {
-      score += 20;
-    } else if (daysSinceDonation >= 60) {
-      score += 10;
-    }
+  } else if (daysSinceDonation >= 120) {
+    score += 30;
+  } else if (daysSinceDonation >= 90) {
+    score += 20;
+  } else if (daysSinceDonation >= 60) {
+    score += 10;
   }
 
   return score;
 };
 
-module.exports = { calculateDonorPriority };
+module.exports = {
+  MIN_DONATION_INTERVAL_DAYS,
+  isDonorEligibleByDonationDate,
+  calculateDonorPriority,
+};

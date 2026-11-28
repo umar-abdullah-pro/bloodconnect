@@ -14,6 +14,7 @@ const userSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
+      match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Invalid email address"],
     },
 
     phone: {
@@ -21,21 +22,13 @@ const userSchema = new mongoose.Schema(
       required: true,
       unique: true,
       trim: true,
+      match: [/^\d{10}$/, "Phone number must be 10 digits"],
     },
 
     password: {
       type: String,
       required: [true, "Password is required"],
       minlength: [8, "Password must be at least 8 characters long"],
-      validate: {
-        validator: function (password) {
-          return /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s])\S{8,}$/.test(
-            password,
-          );
-        },
-        message:
-          "Password must contain at least one uppercase letter, one lowercase letter, one number, and one special character, with at least 8 characters and no whitespace.",
-      },
     },
 
     role: {

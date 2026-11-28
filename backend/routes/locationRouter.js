@@ -1,6 +1,7 @@
 const express = require("express");
 
 const protect = require("../middlewares/authMiddleware");
+const { createRateLimiter } = require("../middlewares/securityMiddleware");
 const {
   searchLocation,
   reverseSearchLocation,
@@ -8,7 +9,13 @@ const {
 
 const locationRouter = express.Router();
 
-locationRouter.post("/search", protect, searchLocation);
-locationRouter.post("/reverse", protect, reverseSearchLocation);
+const locationRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 30,
+  message: "Too many location lookups, please slow down",
+});
+
+locationRouter.post("/search", protect, locationRateLimiter, searchLocation);
+locationRouter.post("/reverse", protect, locationRateLimiter, reverseSearchLocation);
 
 module.exports = locationRouter;

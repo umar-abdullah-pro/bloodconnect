@@ -41,6 +41,20 @@ contactRequestSchema.index({
   status: 1,
 });
 
+contactRequestSchema.index(
+  {
+    requesterId: 1,
+    donorId: 1,
+    bloodRequestId: 1,
+  },
+  {
+    unique: true,
+    partialFilterExpression: {
+      status: { $in: ["PENDING", "ACCEPTED", "REJECTED"] },
+    },
+  },
+);
+
 const ContactRequest = mongoose.model("ContactRequest", contactRequestSchema);
 
 module.exports = ContactRequest;

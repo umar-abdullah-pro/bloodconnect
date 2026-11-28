@@ -20,6 +20,11 @@ const bloodRequestSchema = new mongoose.Schema(
       min: 1,
     },
 
+    locationName: {
+      type: String,
+      trim: true,
+    },
+
     location: {
       type: {
         type: String,
@@ -30,6 +35,18 @@ const bloodRequestSchema = new mongoose.Schema(
       coordinates: {
         type: [Number],
         required: true,
+        validate: {
+          validator: (coords) =>
+            Array.isArray(coords) &&
+            coords.length === 2 &&
+            Number.isFinite(coords[0]) &&
+            Number.isFinite(coords[1]) &&
+            coords[0] >= -180 &&
+            coords[0] <= 180 &&
+            coords[1] >= -90 &&
+            coords[1] <= 90,
+          message: "Invalid GeoJSON coordinates",
+        },
       },
     },
 

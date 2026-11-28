@@ -1,103 +1,56 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../services/api";
 import { FiArrowLeft } from "react-icons/fi";
+import LocationPicker from "../components/LocationPicker";
 
 const bloodGroups = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 const urgencyLevels = ["LOW", "MEDIUM", "HIGH", "EMERGENCY"];
 
 const CreateBloodRequest = () => {
   const navigate = useNavigate();
-  const [location, setLocation] = useState("");
-  const [locationResults, setLocationResults] = useState([]);
+  const bloodGroupId = useId();
+  const unitsId = useId();
+  const urgencyId = useId();
+  const requiredById = useId();
+
   const [selectedLocation, setSelectedLocation] = useState(null);
-  const [locationLoading, setLocationLoading] = useState(false);
-
-  const searchLocation = async () => {
-    if (!location.trim()) return;
-
-    try {
-      const data = await api("/location/search", {
-        method: "POST",
-        body: JSON.stringify({ location }),
-      });
-
-      setLocationResults(data.results);
-    } catch (error) {
-      console.error(error.message);
-    }
-  };
-
-  const useCurrentLocation = () => {
-    if (!navigator.geolocation) {
-      console.error("Geolocation is not supported");
-      return;
-    }
-
-    setLocationLoading(true);
-
-    navigator.geolocation.getCurrentPosition(
-      async ({ coords }) => {
-        try {
-          const data = await api("/location/reverse", {
-            method: "POST",
-            body: JSON.stringify({
-              latitude: coords.latitude,
-              longitude: coords.longitude,
-            }),
-          });
-
-          setLocation(data.locationName);
-
-          setSelectedLocation({
-            latitude: coords.latitude,
-            longitude: coords.longitude,
-            label: data.locationName,
-          });
-
-          setLocationResults([]);
-        } catch (error) {
-          console.error(error.message);
-        } finally {
-          setLocationLoading(false);
-        }
-      },
-      (error) => {
-        console.error("Location error:", error.message);
-        setLocationLoading(false);
-      },
-    );
-  };
-
-  const selectLocation = (result) => {
-    setSelectedLocation({
-      latitude: result.lat,
-      longitude: result.lon,
-      label: result.formatted,
-    });
-
-    setLocation(result.formatted);
-    setLocationResults([]);
-  };
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    setError("");
 
     if (!selectedLocation) {
-      console.error("Please select a location");
+      setError("Please search or choose a location before submitting.");
       return;
     }
 
     const formData = new FormData(event.target);
+    const rawRequiredBy = formData.get("requiredBy");
+
+    let requiredBy;
+    if (rawRequiredBy) {
+      const parsedDate = new Date(rawRequiredBy);
+      if (Number.isNaN(parsedDate.getTime()) || parsedDate <= new Date()) {
+        setError("Required date must be in the future.");
+        return;
+      }
+      requiredBy = parsedDate.toISOString();
+    }
 
     const data = {
       bloodGroup: formData.get("bloodGroup"),
       units: Number(formData.get("units")),
       latitude: selectedLocation.latitude,
       longitude: selectedLocation.longitude,
+      locationName: selectedLocation.label,
       urgency: formData.get("urgency"),
-      requiredBy: formData.get("requiredBy") || undefined,
+      requiredBy,
     };
+
+    setSubmitting(true);
 
     try {
       await api("/blood-request", {
@@ -106,8 +59,10 @@ const CreateBloodRequest = () => {
       });
 
       navigate("/blood-requests");
-    } catch (error) {
-      console.error(error.message);
+    } catch (err) {
+      setError(err.message || "Failed to create blood request");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -117,6 +72,7 @@ const CreateBloodRequest = () => {
         <button
           type="button"
           onClick={() => navigate(-1)}
+          aria-label="Go back"
           className="mb-5 inline-flex items-center gap-2 rounded-lg text-sm font-medium text-slate-600 transition hover:text-[#b4232c]"
         >
           <FiArrowLeft size={18} />
@@ -141,11 +97,15 @@ const CreateBloodRequest = () => {
         >
           <div className="space-y-6 p-6 sm:p-8">
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
+              <label
+                htmlFor={bloodGroupId}
+                className="mb-2 block text-sm font-medium text-slate-700"
+              >
                 Blood group
               </label>
 
               <select
+                id={bloodGroupId}
                 name="bloodGroup"
                 defaultValue=""
                 required
@@ -164,11 +124,15 @@ const CreateBloodRequest = () => {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
+              <label
+                htmlFor={unitsId}
+                className="mb-2 block text-sm font-medium text-slate-700"
+              >
                 Units needed
               </label>
 
               <input
+                id={unitsId}
                 name="units"
                 type="number"
                 min="1"
@@ -178,82 +142,21 @@ const CreateBloodRequest = () => {
               />
             </div>
 
+            <LocationPicker
+              selectedLocation={selectedLocation}
+              onSelectLocation={setSelectedLocation}
+            />
+
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
-                Location
-              </label>
-
-              <div className="flex gap-2">
-                <input
-                  value={location}
-                  onChange={(event) => {
-                    setLocation(event.target.value);
-                    setSelectedLocation(null);
-                  }}
-                  placeholder="Search city, area or address"
-                  className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#b4232c] focus:ring-2 focus:ring-red-100"
-                />
-
-                <button
-                  type="button"
-                  onClick={searchLocation}
-                  className="shrink-0 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800"
-                >
-                  Search
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={useCurrentLocation}
-                disabled={locationLoading}
-                className="mt-3 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+              <label
+                htmlFor={urgencyId}
+                className="mb-2 block text-sm font-medium text-slate-700"
               >
-                {locationLoading
-                  ? "Finding your location..."
-                  : "📍 Use my current location"}
-              </button>
-
-              {locationResults.length > 0 && (
-                <div className="mt-3 overflow-hidden rounded-xl border border-slate-200">
-                  {locationResults.map((result, index) => (
-                    <button
-                      key={`${result.lat}-${result.lon}-${index}`}
-                      type="button"
-                      onClick={() => selectLocation(result)}
-                      className="block w-full border-b border-slate-100 px-4 py-3 text-left last:border-0 hover:bg-slate-50"
-                    >
-                      <p className="text-sm font-medium text-slate-900">
-                        {result.formatted}
-                      </p>
-
-                      <p className="mt-1 text-xs text-slate-500">
-                        {result.city || result.state || result.country}
-                      </p>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {selectedLocation && (
-                <div className="mt-3 rounded-xl bg-emerald-50 p-4">
-                  <p className="text-sm font-medium text-emerald-700">
-                    ✓ Location selected
-                  </p>
-
-                  <p className="mt-1 text-sm text-slate-600">
-                    {selectedLocation.label}
-                  </p>
-                </div>
-              )}
-            </div>
-
-            <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
                 Urgency
               </label>
 
               <select
+                id={urgencyId}
                 name="urgency"
                 defaultValue="MEDIUM"
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#b4232c] focus:ring-2 focus:ring-red-100"
@@ -267,24 +170,38 @@ const CreateBloodRequest = () => {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
+              <label
+                htmlFor={requiredById}
+                className="mb-2 block text-sm font-medium text-slate-700"
+              >
                 Required by
               </label>
 
               <input
+                id={requiredById}
                 name="requiredBy"
                 type="datetime-local"
                 className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#b4232c] focus:ring-2 focus:ring-red-100"
               />
             </div>
+
+            {error && (
+              <p
+                role="alert"
+                className="rounded-lg bg-red-50 px-3 py-2 text-sm text-[#b4232c]"
+              >
+                {error}
+              </p>
+            )}
           </div>
 
           <div className="flex justify-end border-t border-slate-100 bg-slate-50/60 p-6">
             <button
               type="submit"
-              className="rounded-xl bg-[#b4232c] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#991b1b]"
+              disabled={submitting}
+              className="rounded-xl bg-[#b4232c] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#991b1b] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Create Blood Request
+              {submitting ? "Creating..." : "Create Blood Request"}
             </button>
           </div>
         </form>

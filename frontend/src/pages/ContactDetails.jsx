@@ -48,6 +48,7 @@ const ContactDetails = () => {
         <button
           type="button"
           onClick={() => navigate(-1)}
+          aria-label="Go back"
           className="mb-5 inline-flex items-center gap-2 rounded-lg text-sm font-medium text-slate-600 transition hover:text-[#b4232c]"
         >
           <FiArrowLeft size={18} />

@@ -1,11 +1,12 @@
 const bcrypt = require("bcryptjs");
 
 const User = require("../models/User");
+const { getSessionCookieOptions } = require("../config/sessionConfig");
 
 
 const registerUser = async (req, res) => {
   try {
-    const { name, email, phone, password } = req.body;
+    const { name, email, phone, password } = req.body || {};
 
     // 1. Check required fields
     if (
@@ -66,15 +67,20 @@ const registerUser = async (req, res) => {
       });
     }
 
-    // 6. Check for existing user
+    // 6. Check for existing user by email or phone
     const existingUser = await User.findOne({
-      email: normalizedEmail,
+      $or: [{ email: normalizedEmail }, { phone: normalizedPhone }],
     });
 
     if (existingUser) {
+      const duplicateMessage =
+        existingUser.email === normalizedEmail
+          ? "User with this email already exists"
+          : "User with this phone number already exists";
+
       return res.status(409).json({
         success: false,
-        message: "User with this email already exists",
+        message: duplicateMessage,
       });
     }
 
@@ -114,9 +120,15 @@ const registerUser = async (req, res) => {
 
     // Handle duplicate-key race condition
     if (error.code === 11000) {
+      const duplicateField = Object.keys(error.keyPattern || error.keyValue || {})[0];
+      const duplicateMessage =
+        duplicateField === "phone"
+          ? "User with this phone number already exists"
+          : "User with this email already exists";
+
       return res.status(409).json({
         success: false,
-        message: "User with this email already exists",
+        message: duplicateMessage,
       });
     }
 
@@ -130,7 +142,7 @@ const registerUser = async (req, res) => {
 
 const loginUser = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
 
     // 1. Validate required fields and types
     if (
@@ -247,7 +259,7 @@ const logoutUser = (req, res) => {
       });
     }
 
-    res.clearCookie("connect.sid");
+    res.clearCookie("connect.sid", getSessionCookieOptions());
     return res.status(200).json({
       success: true,
       message: "Logout successful",

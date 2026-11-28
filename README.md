@@ -100,11 +100,13 @@ The platform is designed around a privacy-first approach where donor contact inf
 ## 📂 Project Structure
 
 ```text
-bloodconnect/
+BloodConnect/
 │
-├── client/
+├── frontend/
 │   ├── src/
 │   │   ├── components/
+│   │   ├── context/
+│   │   ├── hooks/
 │   │   ├── pages/
 │   │   ├── services/
 │   │   ├── App.jsx
@@ -112,21 +114,19 @@ bloodconnect/
 │   │
 │   └── package.json
 │
-├── server/
-│   ├── src/
-│   │   ├── config/
-│   │   ├── controllers/
-│   │   ├── middleware/
-│   │   ├── models/
-│   │   ├── routes/
-│   │   ├── services/
-│   │   ├── utils/
-│   │   └── app.js
-│   │
+├── backend/
+│   ├── config/
+│   ├── controllers/
+│   ├── middlewares/
+│   ├── models/
+│   ├── routes/
+│   ├── services/
+│   ├── tests/
+│   ├── utils/
+│   ├── index.js
 │   └── package.json
 │
 ├── .gitignore
-├── package.json
 └── README.md
 ```
 
@@ -235,7 +235,7 @@ Compatible: Yes
 The compatibility logic is implemented separately in:
 
 ```text
-server/src/utils/bloodCompatibility.js
+backend/utils/bloodCompatibility.js
 ```
 
 ---
@@ -443,6 +443,7 @@ ContactRequest
 | ------ | ------------------------- | ------------------------- |
 | POST   | `/api/donor`              | Create donor profile      |
 | GET    | `/api/donor/me`           | Get donor profile         |
+| PATCH  | `/api/donor`              | Update donor profile      |
 | PATCH  | `/api/donor/availability` | Update donor availability |
 
 ### Donations
@@ -457,7 +458,7 @@ ContactRequest
 | Method | Endpoint                                | Description           |
 | ------ | --------------------------------------- | --------------------- |
 | POST   | `/api/blood-request`                    | Create blood request  |
-| GET    | `/api/blood-request/me`                 | Get user's requests   |
+| GET    | `/api/blood-request/my-requests`        | Get user's requests   |
 | GET    | `/api/blood-request/:requestId/matches` | Find matching donors  |
 | PATCH  | `/api/blood-request/:requestId/status`  | Update request status |
 
@@ -468,7 +469,7 @@ ContactRequest
 | POST   | `/api/contact-request`                    | Send contact request       |
 | GET    | `/api/contact-request/me`                 | Get received requests      |
 | GET    | `/api/contact-request/sent`               | Get sent requests          |
-| GET    | `/api/contact-request/my-contacts`        | Get accepted contacts      |
+| GET    | `/api/contact-request/contacts`           | Get accepted contacts      |
 | PATCH  | `/api/contact-request/:requestId`         | Accept or reject request   |
 | GET    | `/api/contact-request/:requestId/contact` | Get accepted donor contact |
 
@@ -506,7 +507,7 @@ cd bloodconnect
 ### 2. Install Backend Dependencies
 
 ```bash
-cd server
+cd backend
 npm install
 ```
 
@@ -514,13 +515,15 @@ npm install
 
 ### 3. Configure Environment Variables
 
-Create a `.env` file inside the `server` directory:
+Create a `.env` file inside the `backend` directory:
 
 ```env
 PORT=5000
+NODE_ENV=development
 MONGO_URI=your_mongodb_connection_string
 SESSION_SECRET=your_session_secret
 GEOAPIFY_API_KEY=your_geoapify_api_key
+CLIENT_URL=http://localhost:5173
 ```
 
 Do not commit the `.env` file to Git.
@@ -546,7 +549,7 @@ http://localhost:5000
 Open another terminal:
 
 ```bash
-cd client
+cd frontend
 npm install
 ```
 

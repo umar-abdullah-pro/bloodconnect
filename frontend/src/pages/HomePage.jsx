@@ -1,33 +1,48 @@
+import { Link } from "react-router-dom";
 import { FiArrowRight, FiMapPin, FiShield, FiUsers } from "react-icons/fi";
+import { useAuth } from "../hooks/useAuth";
 
 const HomePage = () => {
+  const { user } = useAuth();
+
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
       {/* Header */}
       <header className="border-b border-slate-200 bg-white">
         <nav className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
-          <a href="/">
+          <Link to="/">
             <img
               src="/assets/logo.png"
               alt="BloodConnect"
               className="h-10 w-auto"
             />
-          </a>
+          </Link>
 
           <div className="flex items-center gap-3">
-            <a
-              href="/login"
-              className="rounded-xl px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
-            >
-              Sign In
-            </a>
+            {user ? (
+              <Link
+                to="/dashboard"
+                className="rounded-xl bg-[#b4232c] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#991b1b]"
+              >
+                Go to Dashboard
+              </Link>
+            ) : (
+              <>
+                <Link
+                  to="/login"
+                  className="rounded-xl px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+                >
+                  Sign In
+                </Link>
 
-            <a
-              href="/register"
-              className="rounded-xl bg-[#b4232c] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#991b1b]"
-            >
-              Get Started
-            </a>
+                <Link
+                  to="/register"
+                  className="rounded-xl bg-[#b4232c] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#991b1b]"
+                >
+                  Get Started
+                </Link>
+              </>
+            )}
           </div>
         </nav>
       </header>
@@ -52,20 +67,20 @@ const HomePage = () => {
             </p>
 
             <div className="mt-8 flex flex-wrap gap-3">
-              <a
-                href="/register"
+              <Link
+                to={user ? "/dashboard" : "/register"}
                 className="inline-flex items-center gap-2 rounded-xl bg-[#b4232c] px-5 py-3 text-sm font-medium text-white transition hover:bg-[#991b1b]"
               >
-                Get Started
+                {user ? "Go to Dashboard" : "Get Started"}
                 <FiArrowRight size={17} />
-              </a>
+              </Link>
 
-              <a
-                href="/register"
+              <Link
+                to={user ? "/donor-profile" : "/register"}
                 className="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
               >
                 Become a Donor
-              </a>
+              </Link>
             </div>
 
             <div className="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-sm text-slate-500">
@@ -277,13 +292,13 @@ const HomePage = () => {
             donor.
           </p>
 
-          <a
-            href="/register"
+          <Link
+            to={user ? "/dashboard" : "/register"}
             className="mt-7 inline-flex items-center gap-2 rounded-xl bg-[#b4232c] px-5 py-3 text-sm font-medium text-white transition hover:bg-[#991b1b]"
           >
-            Get Started
+            {user ? "Go to Dashboard" : "Get Started"}
             <FiArrowRight size={17} />
-          </a>
+          </Link>
         </div>
       </section>
 

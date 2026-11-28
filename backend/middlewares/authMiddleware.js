@@ -1,9 +1,10 @@
 const User = require("../models/User");
+const { getSessionCookieOptions } = require("../config/sessionConfig");
 
 const protect = async (req, res, next) => {
   try {
     // Check if session exists
-    if (!req.session.userId) {
+    if (!req.session?.userId) {
       return res.status(401).json({
         success: false,
         message: "Not authenticated",
@@ -14,6 +15,8 @@ const protect = async (req, res, next) => {
       "-password"
     );
     if (!user) {
+      req.session.destroy(() => {});
+      res.clearCookie("connect.sid", getSessionCookieOptions());
       return res.status(401).json({
         success: false,
         message: "User no longer exists",

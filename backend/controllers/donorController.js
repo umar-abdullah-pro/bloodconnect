@@ -1,4 +1,8 @@
 const DonorProfile = require("../models/DonorProfile");
+const {
+  VALID_BLOOD_GROUPS,
+  parseValidCoordinates,
+} = require("../utils/validation");
 
 const createDonorProfile = async (req, res) => {
   try {
@@ -7,14 +11,15 @@ const createDonorProfile = async (req, res) => {
       latitude,
       longitude,
       locationName,
-    } = req.body;
+    } = req.body || {};
 
     // 1. Check required fields
     if (
       !bloodGroup ||
       latitude === undefined ||
       longitude === undefined ||
-      !locationName
+      typeof locationName !== "string" ||
+      !locationName.trim()
     ) {
       return res.status(400).json({
         success: false,
@@ -23,18 +28,7 @@ const createDonorProfile = async (req, res) => {
     }
 
     // 2. Validate blood group
-    const validBloodGroups = [
-      "A+",
-      "A-",
-      "B+",
-      "B-",
-      "AB+",
-      "AB-",
-      "O+",
-      "O-",
-    ];
-
-    if (!validBloodGroups.includes(bloodGroup)) {
+    if (!VALID_BLOOD_GROUPS.includes(bloodGroup)) {
       return res.status(400).json({
         success: false,
         message: "Invalid blood group",
@@ -42,17 +36,8 @@ const createDonorProfile = async (req, res) => {
     }
 
     // 3. Validate coordinates
-    const lat = Number(latitude);
-    const lng = Number(longitude);
-
-    if (
-      !Number.isFinite(lat) ||
-      !Number.isFinite(lng) ||
-      lat < -90 ||
-      lat > 90 ||
-      lng < -180 ||
-      lng > 180
-    ) {
+    const coords = parseValidCoordinates(latitude, longitude);
+    if (!coords) {
       return res.status(400).json({
         success: false,
         message: "Invalid location coordinates",
@@ -86,7 +71,7 @@ const createDonorProfile = async (req, res) => {
       locationName: locationName.trim(),
       location: {
         type: "Point",
-        coordinates: [lng, lat],
+        coordinates: [coords.lng, coords.lat],
       },
     });
 
@@ -130,9 +115,92 @@ const getMyDonorProfile = async (req, res) => {
   }
 };
 
+const updateDonorProfile = async (req, res) => {
+  try {
+    const { bloodGroup, latitude, longitude, locationName } = req.body || {};
+    const updates = {};
+
+    if (bloodGroup !== undefined) {
+      if (!VALID_BLOOD_GROUPS.includes(bloodGroup)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid blood group",
+        });
+      }
+      updates.bloodGroup = bloodGroup;
+    }
+
+    const hasLocationUpdate =
+      latitude !== undefined ||
+      longitude !== undefined ||
+      locationName !== undefined;
+
+    if (hasLocationUpdate) {
+      if (
+        latitude === undefined ||
+        longitude === undefined ||
+        typeof locationName !== "string" ||
+        locationName.trim().length < 2
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Valid location name and coordinates are required",
+        });
+      }
+
+      const coords = parseValidCoordinates(latitude, longitude);
+      if (!coords) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid location coordinates",
+        });
+      }
+
+      updates.locationName = locationName.trim();
+      updates.location = {
+        type: "Point",
+        coordinates: [coords.lng, coords.lat],
+      };
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "No valid fields provided to update",
+      });
+    }
+
+    const donorProfile = await DonorProfile.findOneAndUpdate(
+      { userId: req.user._id },
+      updates,
+      { new: true, runValidators: true },
+    );
+
+    if (!donorProfile) {
+      return res.status(404).json({
+        success: false,
+        message: "Donor profile not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Donor profile updated successfully",
+      donorProfile,
+    });
+  } catch (error) {
+    console.error("Update donor profile error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Something went wrong",
+    });
+  }
+};
+
 const updateDonorAvailability = async (req, res) => {
   try {
-    const { isAvailable } = req.body;
+    const { isAvailable } = req.body || {};
 
     if (typeof isAvailable !== "boolean") {
       return res.status(400).json({
@@ -168,4 +236,9 @@ const updateDonorAvailability = async (req, res) => {
   }
 };
 
-module.exports = { createDonorProfile, getMyDonorProfile, updateDonorAvailability };
+module.exports = {
+  createDonorProfile,
+  getMyDonorProfile,
+  updateDonorProfile,
+  updateDonorAvailability,
+};

@@ -12,10 +12,12 @@ import {
   FiX,
 } from "react-icons/fi";
 import { api } from "../services/api";
+import { useAuth } from "../hooks/useAuth";
 
 const Navbar = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { setUser } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
 
   const links = [
@@ -74,6 +76,7 @@ const Navbar = () => {
   const handleLogout = async () => {
     try {
       await api("/auth/logout", { method: "POST" });
+      setUser(null);
       navigate("/login");
     } catch (error) {
       console.error(error.message);

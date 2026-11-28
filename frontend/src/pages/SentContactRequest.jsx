@@ -1,13 +1,31 @@
 import { useEffect, useState } from "react";
 import { api } from "../services/api";
+import LoadingScreen from "../components/LoadingScreen";
 
 const SentContactRequests = () => {
   const [requests, setRequests] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
+    let active = true;
+
     api("/contact-request/sent")
-      .then((data) => setRequests(data.requests))
-      .catch((error) => console.error(error.message));
+      .then((data) => {
+        if (!active) return;
+        setRequests(data.requests || []);
+        setError("");
+      })
+      .catch((err) => {
+        if (active) setError(err.message || "Failed to load sent requests");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const statusStyle = {
@@ -15,6 +33,10 @@ const SentContactRequests = () => {
     ACCEPTED: "bg-emerald-50 text-emerald-700",
     REJECTED: "bg-red-50 text-[#b4232c]",
   };
+
+  if (loading) {
+    return <LoadingScreen />;
+  }
 
   return (
     <main className="min-h-[calc(100vh-73px)] bg-slate-50 px-5 py-10">
@@ -32,6 +54,15 @@ const SentContactRequests = () => {
             Track the contact requests you have sent to donors.
           </p>
         </section>
+
+        {error && (
+          <p
+            role="alert"
+            className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-[#b4232c]"
+          >
+            {error}
+          </p>
+        )}
 
         {requests.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
@@ -57,12 +88,14 @@ const SentContactRequests = () => {
                     </p>
 
                     <h2 className="mt-1 font-semibold text-slate-900">
-                      {request.donorId.name}
+                      {request.status === "ACCEPTED" && request.donorId?.name
+                        ? request.donorId.name
+                        : "Compatible Donor"}
                     </h2>
                   </div>
 
                   <span
-                    className={`w-fit rounded-full px-3 py-1.5 text-xs font-medium ${statusStyle[request.status]}`}
+                    className={`w-fit rounded-full px-3 py-1.5 text-xs font-medium ${statusStyle[request.status] || "bg-slate-100 text-slate-600"}`}
                   >
                     {request.status}
                   </span>
@@ -72,23 +105,32 @@ const SentContactRequests = () => {
                   <div className="rounded-xl bg-slate-50 p-4">
                     <p className="text-xs text-slate-400">Blood group</p>
                     <p className="mt-1 font-semibold text-slate-900">
-                      {request.bloodRequestId.bloodGroup}
+                      {request.bloodRequestId?.bloodGroup || "—"}
                     </p>
                   </div>
 
                   <div className="rounded-xl bg-slate-50 p-4">
                     <p className="text-xs text-slate-400">Units needed</p>
                     <p className="mt-1 font-semibold text-slate-900">
-                      {request.bloodRequestId.units}
+                      {request.bloodRequestId?.units ?? "—"}
                     </p>
                   </div>
 
                   <div className="rounded-xl bg-slate-50 p-4">
                     <p className="text-xs text-slate-400">Urgency</p>
                     <p className="mt-1 font-semibold text-slate-900">
-                      {request.bloodRequestId.urgency}
+                      {request.bloodRequestId?.urgency || "—"}
                     </p>
                   </div>
+
+                  {request.bloodRequestId?.locationName && (
+                    <div className="rounded-xl bg-slate-50 p-4 sm:col-span-3">
+                      <p className="text-xs text-slate-400">Location</p>
+                      <p className="mt-1 text-sm font-medium text-slate-900">
+                        {request.bloodRequestId.locationName}
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 {request.status === "REJECTED" && (

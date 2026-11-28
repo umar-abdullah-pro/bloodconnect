@@ -2,19 +2,27 @@ const {
   geocodeLocation,
   reverseGeocodeLocation,
 } = require("../services/geocodingService");
+const { parseValidCoordinates } = require("../utils/validation");
 
 const searchLocation = async (req, res) => {
   try {
-    const { location } = req.body;
+    const { location } = req.body || {};
 
-    if (!location) {
+    if (typeof location !== "string" || location.trim().length < 2) {
       return res.status(400).json({
         success: false,
-        message: "Location is required",
+        message: "Location must be at least 2 characters",
       });
     }
 
-    const results = await geocodeLocation(location);
+    if (location.trim().length > 200) {
+      return res.status(400).json({
+        success: false,
+        message: "Location query is too long",
+      });
+    }
+
+    const results = await geocodeLocation(location.trim());
 
     return res.status(200).json({
       success: true,
@@ -32,16 +40,17 @@ const searchLocation = async (req, res) => {
 
 const reverseSearchLocation = async (req, res) => {
   try {
-    const { latitude, longitude } = req.body;
+    const { latitude, longitude } = req.body || {};
 
-    if (latitude === undefined || longitude === undefined) {
+    const coords = parseValidCoordinates(latitude, longitude);
+    if (!coords) {
       return res.status(400).json({
         success: false,
-        message: "Latitude and longitude are required",
+        message: "Valid latitude and longitude are required",
       });
     }
 
-    const result = await reverseGeocodeLocation(latitude, longitude);
+    const result = await reverseGeocodeLocation(coords.lat, coords.lng);
 
     if (!result) {
       return res.status(404).json({

@@ -1,32 +1,61 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "../services/api";
+import LoadingScreen from "../components/LoadingScreen";
 
 const MyRequests = () => {
+  const navigate = useNavigate();
   const [requests, setRequests] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [updatingId, setUpdatingId] = useState(null);
 
-  const loadRequests = async () => {
+  const fetchRequests = useCallback(async () => {
     try {
       const data = await api("/blood-request/my-requests");
-      setRequests(data.requests);
-    } catch (error) {
-      console.error(error.message);
+      setRequests(data.requests || []);
+      setError("");
+    } catch (err) {
+      setError(err.message || "Failed to load blood requests");
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadRequests();
+    let active = true;
+
+    api("/blood-request/my-requests")
+      .then((data) => {
+        if (!active) return;
+        setRequests(data.requests || []);
+        setError("");
+      })
+      .catch((err) => {
+        if (active) setError(err.message || "Failed to load blood requests");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleStatus = async (requestId, status) => {
+    setError("");
+    setUpdatingId(requestId);
+
     try {
       await api(`/blood-request/${requestId}/status`, {
         method: "PATCH",
         body: JSON.stringify({ status }),
       });
 
-      loadRequests();
-    } catch (error) {
-      console.error(error.message);
+      await fetchRequests();
+    } catch (err) {
+      setError(err.message || "Failed to update blood request status");
+    } finally {
+      setUpdatingId(null);
     }
   };
 
@@ -43,6 +72,10 @@ const MyRequests = () => {
     HIGH: "bg-orange-50 text-orange-700",
     EMERGENCY: "bg-red-50 text-[#b4232c]",
   };
+
+  if (loading) {
+    return <LoadingScreen />;
+  }
 
   return (
     <main className="min-h-[calc(100vh-73px)] bg-slate-50 px-5 py-10">
@@ -63,13 +96,22 @@ const MyRequests = () => {
             </p>
           </div>
 
-          <a
-            href="/blood-request/create"
+          <Link
+            to="/blood-request/create"
             className="w-fit rounded-xl bg-[#b4232c] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#991b1b]"
           >
             + New Request
-          </a>
+          </Link>
         </section>
+
+        {error && (
+          <p
+            role="alert"
+            className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-[#b4232c]"
+          >
+            {error}
+          </p>
+        )}
 
         {/* Empty state */}
         {requests.length === 0 ? (
@@ -83,12 +125,12 @@ const MyRequests = () => {
               compatible donors nearby.
             </p>
 
-            <a
-              href="/blood-request/create"
+            <Link
+              to="/blood-request/create"
               className="mt-6 inline-block rounded-xl bg-[#b4232c] px-5 py-2.5 text-sm font-medium text-white transition hover:bg-[#991b1b]"
             >
               Create Blood Request
-            </a>
+            </Link>
           </div>
         ) : (
           <div className="space-y-4">
@@ -107,7 +149,7 @@ const MyRequests = () => {
 
                       <span
                         className={`rounded-full px-3 py-1 text-xs font-medium ${
-                          statusStyle[request.status]
+                          statusStyle[request.status] || "bg-slate-100 text-slate-600"
                         }`}
                       >
                         {request.status}
@@ -115,7 +157,7 @@ const MyRequests = () => {
 
                       <span
                         className={`rounded-full px-3 py-1 text-xs font-medium ${
-                          urgencyStyle[request.urgency]
+                          urgencyStyle[request.urgency] || "bg-slate-100 text-slate-600"
                         }`}
                       >
                         {request.urgency}
@@ -150,6 +192,15 @@ const MyRequests = () => {
 
                   <div>
                     <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                      Location
+                    </p>
+                    <p className="mt-1 text-sm text-slate-700">
+                      {request.locationName || "Not specified"}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
                       Request ID
                     </p>
                     <p className="mt-1 truncate text-sm text-slate-500">
@@ -162,8 +213,9 @@ const MyRequests = () => {
                 {request.status === "OPEN" && (
                   <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-5">
                     <button
+                      type="button"
                       onClick={() =>
-                        (window.location.href = `/blood-requests/${request._id}/matches`)
+                        navigate(`/blood-requests/${request._id}/matches`)
                       }
                       className="rounded-xl bg-[#b4232c] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#991b1b]"
                     >
@@ -171,15 +223,19 @@ const MyRequests = () => {
                     </button>
 
                     <button
+                      type="button"
+                      disabled={updatingId === request._id}
                       onClick={() => handleStatus(request._id, "FULFILLED")}
-                      className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                      className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       Mark Fulfilled
                     </button>
 
                     <button
+                      type="button"
+                      disabled={updatingId === request._id}
                       onClick={() => handleStatus(request._id, "CANCELLED")}
-                      className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-500 transition hover:border-red-200 hover:bg-red-50 hover:text-[#b4232c]"
+                      className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-500 transition hover:border-red-200 hover:bg-red-50 hover:text-[#b4232c] disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       Cancel Request
                     </button>

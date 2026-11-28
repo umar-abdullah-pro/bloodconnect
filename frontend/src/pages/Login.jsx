@@ -1,11 +1,22 @@
-import { useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { api } from "../services/api";
+import { useAuth } from "../hooks/useAuth";
 
 const Login = () => {
   const navigate = useNavigate();
+  const { user, setUser, loading } = useAuth();
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  if (!loading && user) {
+    return <Navigate to="/dashboard" replace />;
+  }
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    setError("");
+    setSubmitting(true);
 
     const formData = new FormData(event.target);
 
@@ -13,14 +24,17 @@ const Login = () => {
     const password = formData.get("password");
 
     try {
-      await api("/auth/login", {
+      const data = await api("/auth/login", {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
 
+      setUser(data.user);
       navigate("/dashboard");
-    } catch (error) {
-      console.error(error.message);
+    } catch (err) {
+      setError(err.message || "Invalid email or password");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -54,11 +68,15 @@ const Login = () => {
           >
             <div className="space-y-5">
               <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700">
+                <label
+                  htmlFor="login-email"
+                  className="mb-2 block text-sm font-medium text-slate-700"
+                >
                   Email
                 </label>
 
                 <input
+                  id="login-email"
                   name="email"
                   type="email"
                   placeholder="you@example.com"
@@ -68,11 +86,15 @@ const Login = () => {
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700">
+                <label
+                  htmlFor="login-password"
+                  className="mb-2 block text-sm font-medium text-slate-700"
+                >
                   Password
                 </label>
 
                 <input
+                  id="login-password"
                   name="password"
                   type="password"
                   placeholder="Enter your password"
@@ -82,21 +104,31 @@ const Login = () => {
               </div>
             </div>
 
+            {error && (
+              <p
+                role="alert"
+                className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-[#b4232c]"
+              >
+                {error}
+              </p>
+            )}
+
             <button
               type="submit"
-              className="mt-6 w-full rounded-xl bg-[#b4232c] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#991b1b]"
+              disabled={submitting}
+              className="mt-6 w-full rounded-xl bg-[#b4232c] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#991b1b] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Sign In
+              {submitting ? "Signing in..." : "Sign In"}
             </button>
 
             <p className="mt-6 text-center text-sm text-slate-500">
               Don't have an account?{" "}
-              <a
-                href="/register"
+              <Link
+                to="/register"
                 className="font-medium text-[#b4232c] hover:text-[#991b1b]"
               >
                 Create one
-              </a>
+              </Link>
             </p>
           </form>
         </section>

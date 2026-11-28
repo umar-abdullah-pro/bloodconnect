@@ -3,11 +3,23 @@ const ContactRequest = require("../models/ContactRequest");
 const mongoose = require("mongoose");
 
 const { findMatchingDonors } = require("../services/matchingService");
+const {
+  VALID_BLOOD_GROUPS,
+  parseValidCoordinates,
+  parsePositiveInteger,
+} = require("../utils/validation");
 
 const createBloodRequest = async (req, res) => {
   try {
-    const { bloodGroup, units, latitude, longitude, urgency, requiredBy } =
-      req.body;
+    const {
+      bloodGroup,
+      units,
+      latitude,
+      longitude,
+      locationName,
+      urgency,
+      requiredBy,
+    } = req.body || {};
 
     // 1. Required fields
     if (
@@ -23,9 +35,7 @@ const createBloodRequest = async (req, res) => {
     }
 
     // 2. Validate blood group
-    const validBloodGroups = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
-
-    if (!validBloodGroups.includes(bloodGroup)) {
+    if (!VALID_BLOOD_GROUPS.includes(bloodGroup)) {
       return res.status(400).json({
         success: false,
         message: "Invalid blood group",
@@ -33,9 +43,9 @@ const createBloodRequest = async (req, res) => {
     }
 
     // 3. Validate units
-    const requestUnits = Number(units);
+    const requestUnits = parsePositiveInteger(units);
 
-    if (!Number.isInteger(requestUnits) || requestUnits < 1) {
+    if (requestUnits === null) {
       return res.status(400).json({
         success: false,
         message: "Units must be a positive integer",
@@ -43,24 +53,24 @@ const createBloodRequest = async (req, res) => {
     }
 
     // 4. Validate coordinates
-    const lat = Number(latitude);
-    const lng = Number(longitude);
+    const coords = parseValidCoordinates(latitude, longitude);
 
-    if (
-      !Number.isFinite(lat) ||
-      !Number.isFinite(lng) ||
-      lat < -90 ||
-      lat > 90 ||
-      lng < -180 ||
-      lng > 180
-    ) {
+    if (!coords) {
       return res.status(400).json({
         success: false,
         message: "Invalid location coordinates",
       });
     }
 
-    // 5. Validate urgency
+    // 5. Validate optional locationName
+    if (locationName !== undefined && typeof locationName !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Location name must be a string",
+      });
+    }
+
+    // 6. Validate urgency
     const validUrgencies = ["LOW", "MEDIUM", "HIGH", "EMERGENCY"];
 
     if (urgency && !validUrgencies.includes(urgency)) {
@@ -70,7 +80,7 @@ const createBloodRequest = async (req, res) => {
       });
     }
 
-    // 6. Validate requiredBy
+    // 7. Validate requiredBy
     let requestRequiredBy;
 
     if (requiredBy) {
@@ -91,14 +101,15 @@ const createBloodRequest = async (req, res) => {
       }
     }
 
-    // 7. Create blood request
+    // 8. Create blood request
     await BloodRequest.create({
       requesterId: req.user._id,
       bloodGroup,
       units: requestUnits,
+      locationName: locationName?.trim() || undefined,
       location: {
         type: "Point",
-        coordinates: [lng, lat],
+        coordinates: [coords.lng, coords.lat],
       },
       urgency,
       requiredBy: requestRequiredBy,
@@ -120,6 +131,25 @@ const createBloodRequest = async (req, res) => {
 
 const getMyBloodRequests = async (req, res) => {
   try {
+    const now = new Date();
+    const expiredRequests = await BloodRequest.find({
+      requesterId: req.user._id,
+      status: "OPEN",
+      requiredBy: { $lte: now },
+    }).select("_id");
+
+    if (expiredRequests.length > 0) {
+      const expiredIds = expiredRequests.map((reqDoc) => reqDoc._id);
+      await BloodRequest.updateMany(
+        { _id: { $in: expiredIds }, status: "OPEN" },
+        { status: "EXPIRED" },
+      );
+      await ContactRequest.updateMany(
+        { bloodRequestId: { $in: expiredIds }, status: "PENDING" },
+        { status: "CANCELLED" },
+      );
+    }
+
     const requests = await BloodRequest.find({
       requesterId: req.user._id,
     }).sort({
@@ -142,8 +172,17 @@ const getMyBloodRequests = async (req, res) => {
 
 const getMatchingDonors = async (req, res) => {
   try {
+    const { requestId } = req.params;
+
+    if (!mongoose.isValidObjectId(requestId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid blood request ID",
+      });
+    }
+
     const bloodRequest = await BloodRequest.findOne({
-      _id: req.params.requestId,
+      _id: requestId,
       requesterId: req.user._id,
       status: "OPEN",
     });
@@ -161,14 +200,23 @@ const getMatchingDonors = async (req, res) => {
       new Date(bloodRequest.requiredBy) <= new Date()
     ) {
       bloodRequest.status = "EXPIRED";
-
       await bloodRequest.save();
+      await ContactRequest.updateMany(
+        { bloodRequestId: bloodRequest._id, status: "PENDING" },
+        { status: "CANCELLED" },
+      );
 
       return res.status(400).json({
         success: false,
         message: "Blood request has expired",
       });
     }
+
+    const requestedRadiusKm = Number(req.query.radiusKm);
+    const radiusKm =
+      Number.isFinite(requestedRadiusKm) && requestedRadiusKm > 0
+        ? Math.min(requestedRadiusKm, 100)
+        : 10;
 
     const [longitude, latitude] = bloodRequest.location.coordinates;
 
@@ -177,6 +225,8 @@ const getMatchingDonors = async (req, res) => {
       latitude,
       longitude,
       req.user._id,
+      radiusKm * 1000,
+      bloodRequest._id,
     );
 
     return res.status(200).json({
@@ -195,7 +245,7 @@ const getMatchingDonors = async (req, res) => {
 
 const updateBloodRequestStatus = async (req, res) => {
   try {
-    const { status } = req.body;
+    const { status } = req.body || {};
     const { requestId } = req.params;
 
     // 1. Validate request ID

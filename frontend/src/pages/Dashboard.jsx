@@ -1,18 +1,9 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../services/api";
 import LoadingScreen from "../components/LoadingScreen";
+import { useAuth } from "../hooks/useAuth";
 
 const Dashboard = () => {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    api("/auth/me")
-      .then((data) => setUser(data.user))
-      .catch((error) => console.error(error.message))
-      .finally(() => setLoading(false));
-  }, []);
+  const { user, loading } = useAuth();
 
   if (loading) {
     return <LoadingScreen />;
@@ -28,7 +19,7 @@ const Dashboard = () => {
           </p>
 
           <h1 className="text-3xl font-semibold tracking-tight text-slate-900">
-            Welcome, {user.name}
+            Welcome, {user?.name || "User"}
           </h1>
 
           <p className="mt-2 text-slate-500">
@@ -37,15 +28,15 @@ const Dashboard = () => {
         </section>
 
         {/* User Overview */}
-        <section className="grid gap-5 md:grid-cols-3">
+        <section className="grid gap-5 md:grid-cols-2">
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <p className="text-sm text-slate-500">Email</p>
-            <p className="mt-2 font-medium text-slate-900">{user.email}</p>
+            <p className="mt-2 font-medium text-slate-900">{user?.email}</p>
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <p className="text-sm text-slate-500">Phone</p>
-            <p className="mt-2 font-medium text-slate-900">{user.phone}</p>
+            <p className="mt-2 font-medium text-slate-900">{user?.phone}</p>
           </div>
         </section>
 

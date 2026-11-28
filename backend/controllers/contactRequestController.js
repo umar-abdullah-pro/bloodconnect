@@ -15,7 +15,7 @@ const createContactRequest = async (req, res) => {
       });
     }
 
-    const { donorId, bloodRequestId } = req.body;
+    const { donorId, bloodRequestId } = req.body || {};
 
     // 2. Validate required fields
     if (!donorId || !bloodRequestId) {
@@ -64,6 +64,10 @@ const createContactRequest = async (req, res) => {
     ) {
       bloodRequest.status = "EXPIRED";
       await bloodRequest.save();
+      await ContactRequest.updateMany(
+        { bloodRequestId: bloodRequest._id, status: "PENDING" },
+        { status: "CANCELLED" },
+      );
 
       return res.status(400).json({
         success: false,
@@ -100,41 +104,28 @@ const createContactRequest = async (req, res) => {
       });
     }
 
-    // 10. Prevent new requests if this donor has
-    // already accepted a request for this blood request
-    const acceptedRequest = await ContactRequest.findOne({
-      donorId: donor.userId,
-      bloodRequestId: bloodRequest._id,
-      status: "ACCEPTED",
-    });
-
-    if (acceptedRequest) {
-      return res.status(409).json({
-        success: false,
-        message:
-          "This donor has already accepted a contact request for this blood request",
-      });
-    }
-
-    // 11. Prevent duplicate pending or accepted requests
+    // 10. Prevent duplicate pending, accepted, or previously rejected requests
     const existingRequest = await ContactRequest.findOne({
       requesterId: req.user._id,
       donorId: donor.userId,
       bloodRequestId: bloodRequest._id,
-      status: { $in: ["PENDING", "ACCEPTED"] },
+      status: { $in: ["PENDING", "ACCEPTED", "REJECTED"] },
     });
 
     if (existingRequest) {
+      const statusMessages = {
+        ACCEPTED: "This contact request has already been accepted",
+        PENDING: "Contact request already sent",
+        REJECTED: "This donor has already declined this contact request",
+      };
+
       return res.status(409).json({
         success: false,
-        message:
-          existingRequest.status === "ACCEPTED"
-            ? "This contact request has already been accepted"
-            : "Contact request already sent",
+        message: statusMessages[existingRequest.status],
       });
     }
 
-    // 12. Create contact request
+    // 11. Create contact request
     await ContactRequest.create({
       requesterId: req.user._id,
       donorId: donor.userId,
@@ -147,7 +138,7 @@ const createContactRequest = async (req, res) => {
       message: "Contact request sent successfully",
     });
   } catch (error) {
-    // Handle duplicate-key errors if a matching unique index exists
+    // Handle duplicate-key errors from unique partial index race conditions
     if (error.code === 11000) {
       return res.status(409).json({
         success: false,
@@ -166,12 +157,27 @@ const createContactRequest = async (req, res) => {
 
 const getMyContactRequests = async (req, res) => {
   try {
-    const requests = await ContactRequest.find({
+    const rawRequests = await ContactRequest.find({
       donorId: req.user._id,
       status: { $in: ["PENDING", "ACCEPTED"] },
     })
+      .sort({ createdAt: -1 })
       .populate("requesterId", "name")
-      .populate("bloodRequestId", "bloodGroup units urgency");
+      .populate(
+        "bloodRequestId",
+        "bloodGroup units urgency locationName requiredBy status",
+      );
+
+    const requests = rawRequests.filter((request) => {
+      if (!request.bloodRequestId) return false;
+      if (
+        request.status === "PENDING" &&
+        isBloodRequestInactive(request.bloodRequestId)
+      ) {
+        return false;
+      }
+      return true;
+    });
 
     return res.status(200).json({
       success: true,
@@ -189,7 +195,7 @@ const getMyContactRequests = async (req, res) => {
 
 const updateContactRequestStatus = async (req, res) => {
   try {
-    const { status } = req.body;
+    const { status } = req.body || {};
     const { requestId } = req.params;
 
     // 1. Validate request ID
@@ -213,7 +219,7 @@ const updateContactRequestStatus = async (req, res) => {
       _id: requestId,
       donorId: req.user._id,
       status: "PENDING",
-    });
+    }).populate("bloodRequestId");
 
     if (!contactRequest) {
       return res.status(404).json({
@@ -222,7 +228,41 @@ const updateContactRequestStatus = async (req, res) => {
       });
     }
 
-    // 4. Update status
+    const bloodRequest = contactRequest.bloodRequestId;
+    if (!bloodRequest) {
+      return res.status(404).json({
+        success: false,
+        message: "Associated blood request not found",
+      });
+    }
+
+    // 4. Verify parent blood request is still open and not expired
+    if (
+      bloodRequest.status === "OPEN" &&
+      bloodRequest.requiredBy &&
+      new Date(bloodRequest.requiredBy) <= new Date()
+    ) {
+      bloodRequest.status = "EXPIRED";
+      await bloodRequest.save();
+      await ContactRequest.updateMany(
+        { bloodRequestId: bloodRequest._id, status: "PENDING" },
+        { status: "CANCELLED" },
+      );
+
+      return res.status(400).json({
+        success: false,
+        message: "Blood request has expired",
+      });
+    }
+
+    if (bloodRequest.status !== "OPEN") {
+      return res.status(400).json({
+        success: false,
+        message: "Blood request is no longer open",
+      });
+    }
+
+    // 5. Update status
     contactRequest.status = status;
 
     await contactRequest.save();
@@ -239,6 +279,19 @@ const updateContactRequestStatus = async (req, res) => {
       message: "Something went wrong",
     });
   }
+};
+
+const isBloodRequestInactive = (bloodRequest) => {
+  if (!bloodRequest) return true;
+  if (["CANCELLED", "EXPIRED"].includes(bloodRequest.status)) return true;
+  if (
+    bloodRequest.status === "OPEN" &&
+    bloodRequest.requiredBy &&
+    new Date(bloodRequest.requiredBy) <= new Date()
+  ) {
+    return true;
+  }
+  return false;
 };
 
 const getAcceptedContact = async (req, res) => {
@@ -258,12 +311,21 @@ const getAcceptedContact = async (req, res) => {
       _id: requestId,
       requesterId: req.user._id,
       status: "ACCEPTED",
-    }).populate("donorId", "name phone");
+    })
+      .populate("donorId", "name phone")
+      .populate("bloodRequestId", "status requiredBy");
 
-    if (!contactRequest) {
+    if (!contactRequest || !contactRequest.donorId) {
       return res.status(404).json({
         success: false,
         message: "Accepted contact request not found",
+      });
+    }
+
+    if (isBloodRequestInactive(contactRequest.bloodRequestId)) {
+      return res.status(403).json({
+        success: false,
+        message: "Contact details are no longer available for this blood request",
       });
     }
 
@@ -286,10 +348,20 @@ const getAcceptedContact = async (req, res) => {
 
 const getMyContacts = async (req, res) => {
   try {
-    const contacts = await ContactRequest.find({
+    const rawContacts = await ContactRequest.find({
       requesterId: req.user._id,
       status: "ACCEPTED",
-    }).populate("bloodRequestId", "bloodGroup units urgency");
+    })
+      .sort({ createdAt: -1 })
+      .populate("donorId", "name")
+      .populate(
+        "bloodRequestId",
+        "bloodGroup units urgency locationName status requiredBy",
+      );
+
+    const contacts = rawContacts.filter(
+      (contact) => !isBloodRequestInactive(contact.bloodRequestId),
+    );
 
     return res.status(200).json({
       success: true,
@@ -307,12 +379,22 @@ const getMyContacts = async (req, res) => {
 
 const getMySentContactRequests = async (req, res) => {
   try {
-    const requests = await ContactRequest.find({
+    const rawRequests = await ContactRequest.find({
       requesterId: req.user._id,
       status: { $in: ["PENDING", "ACCEPTED", "REJECTED"] },
     })
+      .sort({ createdAt: -1 })
       .populate("donorId", "name")
-      .populate("bloodRequestId", "bloodGroup units urgency");
+      .populate("bloodRequestId", "bloodGroup units urgency locationName");
+
+    // Do not expose donor identity until the donor accepts the contact request
+    const requests = rawRequests.map((request) => {
+      const obj = request.toObject();
+      if (obj.status !== "ACCEPTED") {
+        obj.donorId = null;
+      }
+      return obj;
+    });
 
     return res.status(200).json({
       success: true,

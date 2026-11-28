@@ -1,20 +1,36 @@
-const API_URL = import.meta.env.VITE_API_URL;
+const API_URL = import.meta.env.VITE_API_URL || "";
 
 export const api = async (endpoint, options = {}) => {
+  const { headers, ...restOptions } = options;
+
   const response = await fetch(`${API_URL}${endpoint}`, {
     credentials: "include",
+    ...restOptions,
     headers: {
       "Content-Type": "application/json",
-      ...options.headers,
+      "X-Requested-With": "XMLHttpRequest",
+      ...headers,
     },
-    ...options,
   });
 
-  const data = await response.json();
+  const text = await response.text();
+  let data = null;
 
-  if (!response.ok) {
-    throw new Error(data.message || "Something went wrong");
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
   }
 
-  return data;
+  if (!response.ok) {
+    const error = new Error(
+      data?.message || `Request failed with status ${response.status}`,
+    );
+    error.status = response.status;
+    throw error;
+  }
+
+  return data ?? {};
 };

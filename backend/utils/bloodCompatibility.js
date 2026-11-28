@@ -1,6 +1,5 @@
 const compatibilityMap = {
-  //Ye red-cell transfusion compatibility ke context me hai. Plasma compatibility alag hoti hai. BloodConnect ke current donor-matching use case me hum whole-blood/red-cell donation matching model kar rahe hain.
-  
+  // Red-cell transfusion compatibility used for whole-blood/red-cell donor matching.
   "A+": ["A+", "AB+"],
   "A-": ["A+", "A-", "AB+", "AB-"],
 
@@ -18,4 +17,10 @@ const isBloodCompatible = (donorGroup, recipientGroup) => {
   return compatibilityMap[donorGroup]?.includes(recipientGroup) || false;
 };
 
-module.exports = { isBloodCompatible };
+const getCompatibleDonorGroups = (recipientGroup) => {
+  return Object.keys(compatibilityMap).filter((donorGroup) =>
+    compatibilityMap[donorGroup].includes(recipientGroup),
+  );
+};
+
+module.exports = { isBloodCompatible, getCompatibleDonorGroups };
